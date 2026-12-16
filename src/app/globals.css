@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #F4F6F9;
+  --surface: #FFFFFF;
+  --surface-subtle: #EBF0F6;
+  --text: #0D1520;
+  --text-muted: #475569;
+  --line: #CBD5E1;
+  --accent: #0E5A8A;
+  --accent-hover: #0A466D;
+  --settled: #0F6B50;
+  --held: #1E40AF;
+  --danger: #B91C1C;
+  --radius-control: 4px;
+  --radius-panel: 8px;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-settled: var(--settled);
+  --color-held: var(--held);
+  --color-danger: var(--danger);
+  --font-serif: var(--font-newsreader), Georgia, serif;
+  --font-sans: var(--font-source-sans), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-ibm-plex-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background-color: var(--bg);
+  color: var(--text);
+  font-size: 16px;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-serif);
+  text-wrap: balance;
+  color: var(--text);
+}
+
+p {
+  text-wrap: pretty;
+}
+
+::selection {
+  background-color: var(--accent);
+  color: var(--surface);
+}
+
+a, button, input, select, textarea {
+  transition-property: background-color, border-color, color, opacity, transform;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button:not(:disabled),
+a[href] {
+  cursor: pointer;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
