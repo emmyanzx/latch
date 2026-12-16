@@ -4,6 +4,8 @@ import { getOrCreateSessionId } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
+const ALLOWED_PREVIEW_MIMES = new Set(["image/webp", "image/jpeg", "image/png"]);
+
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },
@@ -19,11 +21,16 @@ export async function GET(
     return NextResponse.json({ error: "Preview image not available" }, { status: 404 });
   }
 
+  const candidateMime = (resolved.record.previewMimeType || "image/webp").toLowerCase();
+  const safeMime = ALLOWED_PREVIEW_MIMES.has(candidateMime) ? candidateMime : "image/webp";
+
   return new NextResponse(Buffer.from(bytes), {
     status: 200,
     headers: {
-      "Content-Type": resolved.record.previewMimeType || "image/webp",
+      "Content-Type": safeMime,
       "Content-Length": String(bytes.byteLength),
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
       "Cache-Control": "no-store",
     },
   });

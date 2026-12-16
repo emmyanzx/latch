@@ -20,7 +20,9 @@ export function RpcTranscript({ entries }: { entries: RpcLogEntry[] }) {
           <span>Fiber v0.10.1 JSON-RPC Transcript</span>
         </span>
         <span className="flex items-center gap-2 font-mono text-xs text-[var(--text-muted)] tabular-nums">
-          <span>{entries.length} calls</span>
+          <span>
+            {entries.length} {entries.length === 1 ? "call" : "calls"}
+          </span>
           {open ? (
             <ChevronDown className="h-4 w-4" aria-hidden="true" />
           ) : (

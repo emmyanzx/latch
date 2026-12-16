@@ -123,8 +123,14 @@ export class SandboxFiberAdapter implements FiberAdapter {
       paymentStatus: null,
       createdAtMs: now,
       updatedAtMs: now,
+      rpcLog: [],
     };
     await this.store.saveSandboxSession(sessionId, session);
+  }
+
+  async getSessionInvoiceRpcLog(sessionId: string, paymentHash: Hex32): Promise<RpcLogEntry[]> {
+    const session = await this.loadOrInitSession(sessionId);
+    return session.invoices[paymentHash]?.rpcLog ?? [];
   }
 
   async ensureSessionSeedInvoice(
@@ -276,6 +282,10 @@ export class SandboxFiberAdapter implements FiberAdapter {
       session.invoices[input.paymentHash] = entry;
       await this.store.saveSandboxSession(sessionId, session);
     } else {
+      const existingGlobal = await this.store.getGlobalSandboxInvoice(input.paymentHash);
+      if (existingGlobal) {
+        throw new Error(`Hold invoice for payment_hash ${input.paymentHash} already exists`);
+      }
       await this.store.saveGlobalSandboxInvoice(input.paymentHash, entry);
     }
 
@@ -374,17 +384,6 @@ export class SandboxFiberAdapter implements FiberAdapter {
       throw new Error("Amount exceeds Sandbox demo channel capacity (5,000 CKB)");
     }
 
-    const now = Date.now();
-    entry.status = "Received";
-    entry.paymentStatus = "Inflight";
-    entry.updatedAtMs = now;
-
-    if (scopeKey === "session" && session) {
-      await this.store.saveSandboxSession(sessionId, session);
-    } else {
-      await this.store.saveGlobalSandboxInvoice(paymentHash, entry as GlobalSandboxInvoiceState);
-    }
-
     const log = makeLog(
       "payer",
       "send_payment",
@@ -392,6 +391,18 @@ export class SandboxFiberAdapter implements FiberAdapter {
       { payment_hash: paymentHash, status: "Inflight", fee: "0x0" },
       4,
     );
+
+    const now = Date.now();
+    entry.status = "Received";
+    entry.paymentStatus = "Inflight";
+    entry.updatedAtMs = now;
+    entry.rpcLog = [...(entry.rpcLog ?? []), log].slice(-30);
+
+    if (scopeKey === "session" && session) {
+      await this.store.saveSandboxSession(sessionId, session);
+    } else {
+      await this.store.saveGlobalSandboxInvoice(paymentHash, entry as GlobalSandboxInvoiceState);
+    }
 
     return {
       paymentHash,
@@ -465,18 +476,6 @@ export class SandboxFiberAdapter implements FiberAdapter {
       session.creatorLocalShannons = (BigInt(session.creatorLocalShannons) + amt).toString();
     }
 
-    const now = Date.now();
-    entry.status = "Paid";
-    entry.paymentStatus = "Success";
-    entry.paymentPreimage = paymentPreimage;
-    entry.updatedAtMs = now;
-
-    if (scopeKey === "session" && session) {
-      await this.store.saveSandboxSession(sessionId, session);
-    } else {
-      await this.store.saveGlobalSandboxInvoice(paymentHash, entry as GlobalSandboxInvoiceState);
-    }
-
     const log = makeLog(
       "creator",
       "settle_invoice",
@@ -489,6 +488,20 @@ export class SandboxFiberAdapter implements FiberAdapter {
       null,
       3,
     );
+
+    const now = Date.now();
+    entry.status = "Paid";
+    entry.paymentStatus = "Success";
+    entry.paymentPreimage = paymentPreimage;
+    entry.updatedAtMs = now;
+    entry.rpcLog = [...(entry.rpcLog ?? []), log].slice(-30);
+
+    if (scopeKey === "session" && session) {
+      await this.store.saveSandboxSession(sessionId, session);
+    } else {
+      await this.store.saveGlobalSandboxInvoice(paymentHash, entry as GlobalSandboxInvoiceState);
+    }
+
     return { rpcLog: [log] };
   }
 
@@ -514,20 +527,6 @@ export class SandboxFiberAdapter implements FiberAdapter {
       session.clientLocalShannons = (BigInt(session.clientLocalShannons) + amt).toString();
     }
 
-    const now = Date.now();
-    entry.status = "Cancelled";
-    if (wasHeld) {
-      entry.paymentStatus = "Failed";
-      entry.failedError = "InvoiceCancelled: Creator declined held invoice and released HTLC";
-    }
-    entry.updatedAtMs = now;
-
-    if (scopeKey === "session" && session) {
-      await this.store.saveSandboxSession(sessionId, session);
-    } else {
-      await this.store.saveGlobalSandboxInvoice(paymentHash, entry as GlobalSandboxInvoiceState);
-    }
-
     const log = makeLog(
       "creator",
       "cancel_invoice",
@@ -535,6 +534,21 @@ export class SandboxFiberAdapter implements FiberAdapter {
       { status: "Cancelled", failed_error: wasHeld ? "InvoiceCancelled" : null },
       2,
     );
+
+    const now = Date.now();
+    entry.status = "Cancelled";
+    if (wasHeld) {
+      entry.paymentStatus = "Failed";
+      entry.failedError = "InvoiceCancelled: Creator declined held invoice and released HTLC";
+    }
+    entry.updatedAtMs = now;
+    entry.rpcLog = [...(entry.rpcLog ?? []), log].slice(-30);
+
+    if (scopeKey === "session" && session) {
+      await this.store.saveSandboxSession(sessionId, session);
+    } else {
+      await this.store.saveGlobalSandboxInvoice(paymentHash, entry as GlobalSandboxInvoiceState);
+    }
 
     return {
       invoiceAddress: entry.invoiceAddress,

@@ -2,6 +2,7 @@ export type Hex32 = `0x${string}`;
 
 export type LatchCryptoErrorCode =
   | "INVALID_HEX"
+  | "INVALID_BASE64"
   | "PREIMAGE_MISMATCH"
   | "DECRYPT_FAILED"
   | "PLAINTEXT_HASH_MISMATCH"
@@ -111,7 +112,17 @@ export function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+const STRICT_BASE64_REGEX = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
 export function base64ToBytes(base64: string): Uint8Array {
+  if (
+    typeof base64 !== "string" ||
+    base64.length === 0 ||
+    base64.length % 4 !== 0 ||
+    !STRICT_BASE64_REGEX.test(base64)
+  ) {
+    throw new LatchCryptoError("INVALID_BASE64", "Expected a valid standard base64 string");
+  }
   if (typeof Buffer !== "undefined") {
     return new Uint8Array(Buffer.from(base64, "base64"));
   }
@@ -260,6 +271,9 @@ export async function unsealFile(input: {
 
   const key = await deriveAesGcmKey(normPreimage, input.deliveryId);
   const iv = base64ToBytes(input.ivBase64);
+  if (iv.byteLength !== 12) {
+    throw new LatchCryptoError("INVALID_BASE64", "AES-GCM IV must decode to exactly 12 bytes");
+  }
   const aad = new TextEncoder().encode(`${input.deliveryId}:${normHash}`);
 
   let decrypted: ArrayBuffer;

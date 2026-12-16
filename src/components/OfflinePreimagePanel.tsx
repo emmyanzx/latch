@@ -1,7 +1,7 @@
 "use client";
 
 import { KeyRound, Unlock } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { type UnsealResult, unsealFile } from "@/lib/crypto/vault";
 import type { DeliveryRecord } from "@/lib/store/types";
 
@@ -15,6 +15,11 @@ export function OfflinePreimagePanel({
   onUnlocked: (result: UnsealResult, preimage: string) => void;
 }) {
   const [expanded, setExpanded] = useState(defaultExpanded);
+  useEffect(() => {
+    if (defaultExpanded) {
+      setExpanded(true);
+    }
+  }, [defaultExpanded]);
   const [preimageInput, setPreimageInput] = useState("");
   const [localCipherFile, setLocalCipherFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);

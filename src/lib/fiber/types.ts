@@ -108,6 +108,7 @@ export interface SandboxInvoiceEntry {
   failedError?: string;
   createdAtMs: number;
   updatedAtMs: number;
+  rpcLog?: RpcLogEntry[];
 }
 
 export interface SandboxSessionState {

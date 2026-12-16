@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  base64ToBytes,
   computeSha256Hex,
   generateDeliveryCredentials,
   LatchCryptoError,
@@ -182,5 +183,21 @@ describe("Latch client-side cryptographic vault", () => {
 
     expect(() => parseRecoveryKey("{not json")).toThrow(LatchCryptoError);
     expect(() => parseRecoveryKey(JSON.stringify({ version: 2 }))).toThrow(LatchCryptoError);
+  });
+
+  it("rejects malformed base64 in base64ToBytes and unsealFile with typed LatchCryptoError", async () => {
+    expect(() => base64ToBytes("AQIDBAUGBwgJCgsM!!!!")).toThrow(LatchCryptoError);
+    expect(() => base64ToBytes("not-base64!!!")).toThrow(LatchCryptoError);
+    const creds = await generateDeliveryCredentials();
+    await expect(
+      unsealFile({
+        deliveryId: creds.deliveryId,
+        preimage: creds.preimage,
+        paymentHash: creds.paymentHash,
+        ivBase64: "AQIDBAUGBwgJCgsM!!!!",
+        ciphertext: new Uint8Array(32),
+        expectedPlaintextSha256: `0x${"11".repeat(32)}`,
+      }),
+    ).rejects.toMatchObject({ name: "LatchCryptoError", code: "INVALID_BASE64" });
   });
 });

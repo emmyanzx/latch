@@ -101,7 +101,8 @@ export function DeliveryVaultClient({ deliveryId }: { deliveryId: string }) {
   const [decryptedImageUrl, setDecryptedImageUrl] = useState<string | null>(null);
   const [decryptedText, setDecryptedText] = useState<string | null>(null);
   const [decryptError, setDecryptError] = useState<string | null>(null);
-  const attemptedAutoPreimageRef = useRef<string | null>(null);
+  const [autoDecrypting, setAutoDecrypting] = useState(false);
+  const completedAutoPreimageRef = useRef<string | null>(null);
   const keyFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadDelivery = useCallback(async () => {
@@ -155,23 +156,27 @@ export function DeliveryVaultClient({ deliveryId }: { deliveryId: string }) {
   }, [data?.delivery?.invoiceAddress]);
 
   const applyUnlockedPayload = useCallback(
-    (result: UnsealResult, preimage: string, delivery: DeliveryRecord) => {
+    (
+      result: UnsealResult,
+      preimage: string,
+      meta: { mimeType: string; filename: string },
+    ) => {
       setUnsealed(result);
       setRevealedPreimage(preimage);
       setDecryptError(null);
 
-      if (delivery.mimeType.startsWith("image/")) {
+      if (meta.mimeType.startsWith("image/")) {
         const copy = new Uint8Array(result.plaintext.byteLength);
         copy.set(result.plaintext);
-        const blob = new Blob([copy.buffer], { type: delivery.mimeType });
+        const blob = new Blob([copy.buffer], { type: meta.mimeType });
         const url = URL.createObjectURL(blob);
         setDecryptedImageUrl((prev) => {
           if (prev) URL.revokeObjectURL(prev);
           return url;
         });
       } else if (
-        delivery.mimeType.startsWith("text/") ||
-        delivery.filename.toLowerCase().endsWith(".md")
+        meta.mimeType.startsWith("text/") ||
+        meta.filename.toLowerCase().endsWith(".md")
       ) {
         setDecryptedText(new TextDecoder().decode(result.plaintext));
       }
@@ -186,34 +191,55 @@ export function DeliveryVaultClient({ deliveryId }: { deliveryId: string }) {
     };
   }, [decryptedImageUrl]);
 
-  // Auto-decrypt client-side the instant Fiber get_payment reveals paymentPreimage!
-  useEffect(() => {
-    const delivery = data?.delivery;
-    const preimage = data?.paymentState?.paymentPreimage;
-    if (!delivery || data.invoiceStatus !== "Paid" || !preimage) return;
-    if (attemptedAutoPreimageRef.current === preimage) return;
+  const stableDeliveryId = data?.delivery?.id ?? null;
+  const stablePaymentHash = data?.delivery?.paymentHash ?? null;
+  const stableIvBase64 = data?.delivery?.ivBase64 ?? null;
+  const stablePlaintextSha256 = data?.delivery?.plaintextSha256 ?? null;
+  const stableMimeType = data?.delivery?.mimeType ?? "";
+  const stableFilename = data?.delivery?.filename ?? "";
+  const stableInvoiceStatus = data?.invoiceStatus ?? null;
+  const stablePaymentPreimage = data?.paymentState?.paymentPreimage ?? null;
 
-    attemptedAutoPreimageRef.current = preimage;
+  // Auto-decrypt client-side the instant Fiber get_payment reveals paymentPreimage
+  useEffect(() => {
+    if (
+      !stableDeliveryId ||
+      !stablePaymentHash ||
+      !stableIvBase64 ||
+      !stablePlaintextSha256 ||
+      stableInvoiceStatus !== "Paid" ||
+      !stablePaymentPreimage
+    ) {
+      return;
+    }
+    if (completedAutoPreimageRef.current === stablePaymentPreimage) return;
+
     let cancelled = false;
+    setAutoDecrypting(true);
+    setDecryptError(null);
 
     (async () => {
       try {
-        const cipherRes = await fetch(`/api/deliveries/${delivery.id}/ciphertext`, {
+        const cipherRes = await fetch(`/api/deliveries/${stableDeliveryId}/ciphertext`, {
           cache: "no-store",
         });
         if (!cipherRes.ok) throw new Error("Could not fetch encrypted deliverable");
         const cipherBytes = new Uint8Array(await cipherRes.arrayBuffer());
 
         const result = await unsealFile({
-          deliveryId: delivery.id,
-          preimage,
-          paymentHash: delivery.paymentHash,
-          ivBase64: delivery.ivBase64,
+          deliveryId: stableDeliveryId,
+          preimage: stablePaymentPreimage,
+          paymentHash: stablePaymentHash,
+          ivBase64: stableIvBase64,
           ciphertext: cipherBytes,
-          expectedPlaintextSha256: delivery.plaintextSha256,
+          expectedPlaintextSha256: stablePlaintextSha256,
         });
         if (!cancelled) {
-          applyUnlockedPayload(result, preimage, delivery);
+          completedAutoPreimageRef.current = stablePaymentPreimage;
+          applyUnlockedPayload(result, stablePaymentPreimage, {
+            mimeType: stableMimeType,
+            filename: stableFilename,
+          });
         }
       } catch (err) {
         if (!cancelled) {
@@ -221,13 +247,27 @@ export function DeliveryVaultClient({ deliveryId }: { deliveryId: string }) {
             err instanceof Error ? err.message : "Client-side AES-256-GCM decryption failed",
           );
         }
+      } finally {
+        if (!cancelled) {
+          setAutoDecrypting(false);
+        }
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [data?.delivery, data?.invoiceStatus, data?.paymentState?.paymentPreimage, applyUnlockedPayload]);
+  }, [
+    stableDeliveryId,
+    stablePaymentHash,
+    stableIvBase64,
+    stablePlaintextSha256,
+    stableMimeType,
+    stableFilename,
+    stableInvoiceStatus,
+    stablePaymentPreimage,
+    applyUnlockedPayload,
+  ]);
 
   async function copyText(key: string, text: string) {
     try {
@@ -343,9 +383,11 @@ export function DeliveryVaultClient({ deliveryId }: { deliveryId: string }) {
         const j = (await res.json()) as { error?: string };
         throw new Error(j.error || "Reset failed");
       }
-      attemptedAutoPreimageRef.current = null;
+      completedAutoPreimageRef.current = null;
       setUnsealed(null);
       setRevealedPreimage(null);
+      setDecryptError(null);
+      setAutoDecrypting(false);
       setDecryptedImageUrl((prev) => {
         if (prev) URL.revokeObjectURL(prev);
         return null;
@@ -942,10 +984,32 @@ export function DeliveryVaultClient({ deliveryId }: { deliveryId: string }) {
             {status === "Paid" && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-serif text-[24px] font-medium leading-[1.2] text-[var(--settled)]">
-                    Atomic exchange complete
+                  <h2
+                    className={`font-serif text-[24px] font-medium leading-[1.2] ${
+                      decryptError
+                        ? "text-[var(--danger)]"
+                        : unsealed
+                          ? "text-[var(--settled)]"
+                          : "text-[var(--text)]"
+                    }`}
+                  >
+                    {decryptError
+                      ? "Client-side verification failed"
+                      : unsealed
+                        ? "Atomic exchange complete"
+                        : autoDecrypting
+                          ? "Verifying preimage and decrypting locally…"
+                          : "Hold Invoice settled on Fiber"}
                   </h2>
-                  <ProofStamp label="5 / 5 PROOFS VERIFIED" tone="settled" />
+                  {decryptError ? (
+                    <ProofStamp label="VERIFICATION FAILED" tone="danger" />
+                  ) : unsealed ? (
+                    <ProofStamp label="5 / 5 PROOFS VERIFIED" tone="settled" />
+                  ) : autoDecrypting ? (
+                    <ProofStamp label="DECRYPTING LOCALLY" tone="held" />
+                  ) : (
+                    <ProofStamp label="SETTLED — AWAITING LOCAL UNLOCK" tone="held" />
+                  )}
                 </div>
 
                 {decryptError && (
@@ -969,9 +1033,13 @@ export function DeliveryVaultClient({ deliveryId }: { deliveryId: string }) {
                       </li>
                     ))}
                   </ul>
+                ) : autoDecrypting ? (
+                  <p className="font-mono text-xs text-[var(--text-muted)]">
+                    Checking SHA-256(preimage) === payment_hash and decrypting AES-256-GCM ciphertext in WebCrypto…
+                  </p>
                 ) : (
                   <p className="text-[15px] text-[var(--text-muted)]">
-                    Settled on Fiber! Because payment was sent from an external Fiber wallet (no server-controlled payer node), paste the <code className="font-mono text-xs text-[var(--text)]">payment_preimage</code> learned by your wallet’s <code className="font-mono text-xs text-[var(--text)]">get_payment</code> into the Offline Unlock panel below to decrypt locally.
+                    Settled on Fiber. Because payment was sent from an external Fiber wallet (no server-controlled payer node), paste the <code className="font-mono text-xs text-[var(--text)]">payment_preimage</code> learned by your wallet’s <code className="font-mono text-xs text-[var(--text)]">get_payment</code> into the Offline Unlock panel below to decrypt locally.
                   </p>
                 )}
 
@@ -1011,8 +1079,13 @@ export function DeliveryVaultClient({ deliveryId }: { deliveryId: string }) {
           {/* Offline Preimage Unlock Panel (Always available; expanded automatically in external-wallet Paid state) */}
           <OfflinePreimagePanel
             delivery={delivery}
-            defaultExpanded={status === "Paid" && !unsealed}
-            onUnlocked={(res, pre) => applyUnlockedPayload(res, pre, delivery)}
+            defaultExpanded={status === "Paid" && !unsealed && !autoDecrypting}
+            onUnlocked={(res, pre) =>
+              applyUnlockedPayload(res, pre, {
+                mimeType: delivery.mimeType,
+                filename: delivery.filename,
+              })
+            }
           />
         </div>
 

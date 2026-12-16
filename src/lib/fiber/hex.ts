@@ -2,6 +2,7 @@ import type { Hex32 } from "@/lib/crypto/vault";
 import type { FiberCurrency } from "./types";
 
 export const SHANNONS_PER_CKB = 100_000_000n;
+const MAX_U128 = (1n << 128n) - 1n;
 const DECIMAL_CKB_REGEX = /^\d+(\.\d{1,8})?$/;
 const HEX32_REGEX = /^0x[0-9a-fA-F]{64}$/;
 
@@ -21,6 +22,9 @@ export function ckbToShannons(decimalCkb: string): bigint {
   const total = whole * SHANNONS_PER_CKB + frac;
   if (total <= 0n) {
     throw new Error("CKB amount must be greater than zero");
+  }
+  if (total > MAX_U128) {
+    throw new Error("CKB amount exceeds Fiber u128 shannon limit");
   }
   return total;
 }

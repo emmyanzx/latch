@@ -247,5 +247,213 @@ describe("Latch API route handlers end-to-end", () => {
       { params: Promise.resolve({ id: "lch_00000000000000000000000000000001" }) },
     );
     expect(payRes.status).toBe(400);
+
+    // Demo seed mutations & ciphertext must be blocked (400) in Live mode
+    const { POST: settleDelivery } = await import("@/app/api/deliveries/[id]/settle/route");
+    const { POST: cancelDelivery } = await import("@/app/api/deliveries/[id]/cancel/route");
+    const { GET: getCiphertext } = await import("@/app/api/deliveries/[id]/ciphertext/route");
+
+    const liveSeedSettle = await settleDelivery(
+      new NextRequest("http://localhost:3000/api/deliveries/demo-brand-kit/settle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ useDemoKey: true }),
+      }),
+      { params: Promise.resolve({ id: "demo-brand-kit" }) },
+    );
+    expect(liveSeedSettle.status).toBe(400);
+
+    const liveSeedCancel = await cancelDelivery(
+      new NextRequest("http://localhost:3000/api/deliveries/demo-brand-kit/cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ useDemoKey: true }),
+      }),
+      { params: Promise.resolve({ id: "demo-brand-kit" }) },
+    );
+    expect(liveSeedCancel.status).toBe(400);
+
+    const liveSeedCipher = await getCiphertext(
+      new NextRequest("http://localhost:3000/api/deliveries/demo-brand-kit/ciphertext"),
+      { params: Promise.resolve({ id: "demo-brand-kit" }) },
+    );
+    expect(liveSeedCipher.status).toBe(400);
+  });
+
+  it("blocks stored-XSS previewMimeType, malformed base64 (400 not 413), duplicate deliveryId (409), and logs demo seed RPCs", async () => {
+    const { POST: createDelivery } = await import("@/app/api/deliveries/route");
+    const { GET: getPreview } = await import("@/app/api/deliveries/[id]/preview/route");
+    const { GET: getCiphertext } = await import("@/app/api/deliveries/[id]/ciphertext/route");
+    const { GET: getDelivery } = await import("@/app/api/deliveries/[id]/route");
+    const { POST: payDelivery } = await import("@/app/api/deliveries/[id]/pay/route");
+    const { POST: settleDelivery } = await import("@/app/api/deliveries/[id]/settle/route");
+
+    const creds = await generateDeliveryCredentials();
+    const plaintext = new TextEncoder().encode("safe file bytes for regression test");
+    const sealed = await sealFile({
+      deliveryId: creds.deliveryId,
+      preimage: creds.preimage,
+      paymentHash: creds.paymentHash,
+      plaintext,
+    });
+
+    // 1. Unsafe previewMimeType (stored XSS attempt) -> 400
+    const xssRes = await createDelivery(
+      new NextRequest("http://localhost:3000/api/deliveries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          deliveryId: creds.deliveryId,
+          title: "XSS test",
+          description: "",
+          creatorName: "Test",
+          filename: "a.png",
+          mimeType: "image/png",
+          fileSizeBytes: plaintext.byteLength,
+          amountCkb: "10",
+          expirySeconds: 3600,
+          paymentHash: creds.paymentHash,
+          cancelTokenHash: creds.cancelTokenHash,
+          plaintextSha256: sealed.plaintextSha256,
+          ivBase64: sealed.ivBase64,
+          ciphertextBase64: bytesToBase64(sealed.ciphertext),
+          previewBase64: Buffer.from("<script>alert(1)</script>").toString("base64"),
+          previewMimeType: "text/html",
+        }),
+      }),
+    );
+    expect(xssRes.status).toBe(400);
+
+    // 2. Malformed ciphertextBase64 & malformed ivBase64 -> 400 (NOT 413)
+    const badB64 = await createDelivery(
+      new NextRequest("http://localhost:3000/api/deliveries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          deliveryId: creds.deliveryId,
+          title: "Bad b64",
+          description: "",
+          creatorName: "Test",
+          filename: "a.bin",
+          mimeType: "application/octet-stream",
+          fileSizeBytes: 5,
+          amountCkb: "10",
+          expirySeconds: 3600,
+          paymentHash: creds.paymentHash,
+          cancelTokenHash: creds.cancelTokenHash,
+          plaintextSha256: sealed.plaintextSha256,
+          ivBase64: sealed.ivBase64,
+          ciphertextBase64: "not-base64!!!",
+        }),
+      }),
+    );
+    expect(badB64.status).toBe(400);
+
+    const badIv = await createDelivery(
+      new NextRequest("http://localhost:3000/api/deliveries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          deliveryId: creds.deliveryId,
+          title: "Bad iv",
+          description: "",
+          creatorName: "Test",
+          filename: "a.bin",
+          mimeType: "application/octet-stream",
+          fileSizeBytes: plaintext.byteLength,
+          amountCkb: "10",
+          expirySeconds: 3600,
+          paymentHash: creds.paymentHash,
+          cancelTokenHash: creds.cancelTokenHash,
+          plaintextSha256: sealed.plaintextSha256,
+          ivBase64: "AQIDBAUGBwgJCgsM!!!!",
+          ciphertextBase64: bytesToBase64(sealed.ciphertext),
+        }),
+      }),
+    );
+    expect(badIv.status).toBe(400);
+
+    // 3. Valid create succeeds, duplicate deliveryId returns 409 Conflict
+    const validPayload = JSON.stringify({
+      deliveryId: creds.deliveryId,
+      title: "Valid delivery",
+      description: "",
+      creatorName: "Test",
+      filename: "a.png",
+      mimeType: "image/png",
+      fileSizeBytes: plaintext.byteLength,
+      amountCkb: "10",
+      expirySeconds: 3600,
+      paymentHash: creds.paymentHash,
+      cancelTokenHash: creds.cancelTokenHash,
+      plaintextSha256: sealed.plaintextSha256,
+      ivBase64: sealed.ivBase64,
+      ciphertextBase64: bytesToBase64(sealed.ciphertext),
+      previewBase64: Buffer.from([1, 2, 3, 4]).toString("base64"),
+      previewMimeType: "image/webp",
+    });
+
+    const okRes = await createDelivery(
+      new NextRequest("http://localhost:3000/api/deliveries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: validPayload,
+      }),
+    );
+    expect(okRes.status).toBe(201);
+
+    const dupRes = await createDelivery(
+      new NextRequest("http://localhost:3000/api/deliveries", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: validPayload,
+      }),
+    );
+    expect(dupRes.status).toBe(409);
+
+    // Security headers on /preview and /ciphertext
+    const prevRes = await getPreview(
+      new NextRequest(`http://localhost:3000/api/deliveries/${creds.deliveryId}/preview`),
+      { params: Promise.resolve({ id: creds.deliveryId }) },
+    );
+    expect(prevRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(prevRes.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+
+    const ciphRes = await getCiphertext(
+      new NextRequest(`http://localhost:3000/api/deliveries/${creds.deliveryId}/ciphertext`),
+      { params: Promise.resolve({ id: creds.deliveryId }) },
+    );
+    expect(ciphRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+
+    // 4. Demo seed rpcLog includes send_payment & settle_invoice after lifecycle
+    const cookie = "latch_sid=lchs_dddddddddddddddd";
+    await payDelivery(
+      new NextRequest("http://localhost:3000/api/deliveries/demo-brand-kit/pay", {
+        method: "POST",
+        headers: { cookie },
+      }),
+      { params: Promise.resolve({ id: "demo-brand-kit" }) },
+    );
+    await settleDelivery(
+      new NextRequest("http://localhost:3000/api/deliveries/demo-brand-kit/settle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", cookie },
+        body: JSON.stringify({ useDemoKey: true }),
+      }),
+      { params: Promise.resolve({ id: "demo-brand-kit" }) },
+    );
+    const seedDetailRes = await getDelivery(
+      new NextRequest("http://localhost:3000/api/deliveries/demo-brand-kit", {
+        headers: { cookie },
+      }),
+      { params: Promise.resolve({ id: "demo-brand-kit" }) },
+    );
+    const seedDetail = (await seedDetailRes.json()) as {
+      delivery: { rpcLog: Array<{ method: string }> };
+    };
+    const methods = seedDetail.delivery.rpcLog.map((e) => e.method);
+    expect(methods).toContain("new_invoice");
+    expect(methods).toContain("send_payment");
+    expect(methods).toContain("settle_invoice");
   });
 });

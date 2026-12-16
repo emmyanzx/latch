@@ -10,6 +10,7 @@ export const dynamic = "force-dynamic";
 
 const MAX_RAW_UPLOAD_BYTES = 2_621_440; // 2.5 MiB
 const CUSTOM_ID_REGEX = /^lch_[0-9a-f]{32}$/;
+const ALLOWED_PREVIEW_MIMES = new Set(["image/webp", "image/jpeg", "image/png"]);
 
 interface DeliveryListItem extends DeliveryRecord {
   status: CkbInvoiceStatus;
@@ -105,6 +106,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const existingDelivery = await repo.getDelivery(body.deliveryId);
+  if (existingDelivery) {
+    return NextResponse.json(
+      { error: "A delivery manifest with this deliveryId already exists" },
+      { status: 409 },
+    );
+  }
+
   const title = (body.title ?? "").trim();
   const filename = (body.filename ?? "").trim();
   if (!title || title.length > 140) {
@@ -148,6 +157,13 @@ export async function POST(request: NextRequest) {
 
   if (
     typeof body.fileSizeBytes === "number" &&
+    (!Number.isInteger(body.fileSizeBytes) || body.fileSizeBytes < 0)
+  ) {
+    return NextResponse.json({ error: "fileSizeBytes must be a non-negative integer" }, { status: 400 });
+  }
+
+  if (
+    typeof body.fileSizeBytes === "number" &&
     body.fileSizeBytes > MAX_RAW_UPLOAD_BYTES
   ) {
     return NextResponse.json(
@@ -172,21 +188,38 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "ciphertextBase64 is not valid base64" }, { status: 400 });
   }
 
-  // AES-GCM appends 16-byte auth tag to plaintext
-  if (ciphertextBytes.byteLength === 0 || ciphertextBytes.byteLength > MAX_RAW_UPLOAD_BYTES + 16) {
+  // AES-GCM appends a 16-byte authentication tag to plaintext
+  if (ciphertextBytes.byteLength < 16) {
+    return NextResponse.json(
+      { error: "ciphertextBase64 is too short to be valid AES-256-GCM output" },
+      { status: 400 },
+    );
+  }
+  if (ciphertextBytes.byteLength > MAX_RAW_UPLOAD_BYTES + 16) {
     return NextResponse.json(
       { error: "Deliverable exceeds the 2.5 MB MVP upload limit" },
       { status: 413 },
     );
   }
 
+  const canonicalFileSizeBytes = ciphertextBytes.byteLength - 16;
+
   let previewBytes: Uint8Array | undefined;
+  let safePreviewMime: string | undefined;
   if (body.previewBase64) {
+    const requestedPreviewMime = (body.previewMimeType ?? "image/webp").trim().toLowerCase();
+    if (!ALLOWED_PREVIEW_MIMES.has(requestedPreviewMime)) {
+      return NextResponse.json(
+        { error: "previewMimeType must be image/webp, image/jpeg, or image/png" },
+        { status: 400 },
+      );
+    }
     try {
       previewBytes = base64ToBytes(body.previewBase64);
       if (previewBytes.byteLength > 1_000_000) {
         return NextResponse.json({ error: "Watermarked preview image exceeds 1 MB cap" }, { status: 413 });
       }
+      safePreviewMime = requestedPreviewMime;
     } catch {
       return NextResponse.json({ error: "previewBase64 is not valid base64" }, { status: 400 });
     }
@@ -227,7 +260,7 @@ export async function POST(request: NextRequest) {
       creatorName: (body.creatorName ?? "Independent Creator").trim().slice(0, 80) || "Independent Creator",
       filename,
       mimeType: (body.mimeType ?? "application/octet-stream").trim() || "application/octet-stream",
-      fileSizeBytes: Number(body.fileSizeBytes) || Math.max(0, ciphertextBytes.byteLength - 16),
+      fileSizeBytes: canonicalFileSizeBytes,
       zipEntries: Array.isArray(body.zipEntries) ? body.zipEntries.slice(0, 200) : undefined,
       amountCkb: (body.amountCkb ?? "").trim(),
       amountShannons: amountShannons.toString(),
@@ -243,7 +276,7 @@ export async function POST(request: NextRequest) {
       createdAtIso: new Date().toISOString(),
       fiberMode: fiber.capabilities.mode,
       hasPreviewImage: Boolean(previewBytes),
-      previewMimeType: previewBytes ? body.previewMimeType || "image/webp" : undefined,
+      previewMimeType: safePreviewMime,
       rpcLog: holdInvoice.rpcLog,
     };
 

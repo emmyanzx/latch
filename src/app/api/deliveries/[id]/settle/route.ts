@@ -4,6 +4,7 @@ import {
   getDeliveryChannelSnapshot,
   getRuntime,
   getSeedDemoCredentials,
+  isDemoSeedId,
   resolveDeliveryRecord,
 } from "@/lib/runtime";
 import { attachSessionCookie, getOrCreateSessionId } from "@/lib/session";
@@ -17,6 +18,13 @@ export async function POST(
   const { id } = await context.params;
   const { sessionId, isNew } = getOrCreateSessionId(request);
   const { fiber, repo, sandbox } = getRuntime();
+
+  if (isDemoSeedId(id) && !sandbox) {
+    return NextResponse.json(
+      { error: "Static sandbox demo seeds are disabled while connected to live Fiber nodes" },
+      { status: 400 },
+    );
+  }
 
   const resolved = await resolveDeliveryRecord(id, sessionId);
   if (!resolved) {
@@ -72,7 +80,7 @@ export async function POST(
 
     const [invoiceState, paymentState, channelSnapshot] = await Promise.all([
       fiber.getInvoice(record.paymentHash, sessionId, scope),
-      fiber.getPayment(record.paymentHash, sessionId, scope),
+      fiber.getPayment(record.paymentHash, sessionId, scope).catch(() => null),
       getDeliveryChannelSnapshot(record, sessionId, scope),
     ]);
 

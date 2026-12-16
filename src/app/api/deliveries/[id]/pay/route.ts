@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PayerNodeUnavailableError } from "@/lib/fiber/live-adapter";
-import { getDeliveryChannelSnapshot, getRuntime, resolveDeliveryRecord } from "@/lib/runtime";
+import {
+  getDeliveryChannelSnapshot,
+  getRuntime,
+  isDemoSeedId,
+  resolveDeliveryRecord,
+} from "@/lib/runtime";
 import { attachSessionCookie, getOrCreateSessionId } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +16,14 @@ export async function POST(
 ) {
   const { id } = await context.params;
   const { sessionId, isNew } = getOrCreateSessionId(request);
-  const { fiber, repo } = getRuntime();
+  const { fiber, repo, sandbox } = getRuntime();
+
+  if (isDemoSeedId(id) && !sandbox) {
+    return NextResponse.json(
+      { error: "Static sandbox demo seeds are disabled while connected to live Fiber nodes" },
+      { status: 400 },
+    );
+  }
 
   if (!fiber.capabilities.hasPayerNode) {
     return NextResponse.json(

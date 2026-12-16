@@ -19,12 +19,13 @@ describe("Fiber CKB shannon BigInt and hex helpers", () => {
     expect(hexToBigint("0x2cb417800")).toBe(12_000_000_000n);
   });
 
-  it("rejects zero, negative, non-numeric, or >8-decimal CKB strings", () => {
+  it("rejects zero, negative, non-numeric, >8-decimal, and u128-overflow CKB strings", () => {
     expect(() => ckbToShannons("0")).toThrow();
     expect(() => ckbToShannons("-5")).toThrow();
     expect(() => ckbToShannons("abc")).toThrow();
     expect(() => ckbToShannons("0.000000001")).toThrow();
     expect(() => ckbToShannons("")).toThrow();
+    expect(() => ckbToShannons("99999999999999999999999999999999")).toThrow();
   });
 
   it("validates 32-byte 0x-prefixed Hex32 strings", () => {

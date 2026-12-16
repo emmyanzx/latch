@@ -135,5 +135,14 @@ describe("SandboxFiberAdapter Hold Invoice state machine and isolation", () => {
     const payerSeen = await adapter.getPayment(customCreds.paymentHash, "sid_B", "global");
     expect(payerSeen?.status).toBe("Success");
     expect(payerSeen?.paymentPreimage).toBe(customCreds.preimage);
+
+    // Duplicate global paymentHash must be rejected instead of overwriting Settled invoice
+    await expect(
+      adapter.createHoldInvoice(
+        { amountShannons: 10_000_000_000n, description: "Overwrite", paymentHash: customCreds.paymentHash, expirySeconds: 3600 },
+        "sid_C",
+        "global",
+      ),
+    ).rejects.toThrow(/already exists/i);
   });
 });

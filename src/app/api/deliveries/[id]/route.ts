@@ -38,15 +38,23 @@ export async function GET(
   const { record, isSeed, scope } = resolved;
 
   try {
-    const [invoiceState, paymentState, channelSnapshot] = await Promise.all([
+    const [invoiceState, paymentState, channelSnapshot, seedRpcLog] = await Promise.all([
       fiber.getInvoice(record.paymentHash, sessionId, scope),
-      fiber.getPayment(record.paymentHash, sessionId, scope),
+      fiber.getPayment(record.paymentHash, sessionId, scope).catch(() => null),
       getDeliveryChannelSnapshot(record, sessionId, scope),
+      isSeed && sandbox
+        ? sandbox.getSessionInvoiceRpcLog(sessionId, record.paymentHash)
+        : Promise.resolve([]),
     ]);
+
+    const mergedDelivery =
+      seedRpcLog.length > 0
+        ? { ...record, rpcLog: [...record.rpcLog, ...seedRpcLog] }
+        : record;
 
     const response = NextResponse.json({
       capabilities: fiber.capabilities,
-      delivery: record,
+      delivery: mergedDelivery,
       invoiceStatus: invoiceState.status,
       paymentState,
       channelSnapshot,
