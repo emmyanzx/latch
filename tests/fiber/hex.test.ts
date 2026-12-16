@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import {
+  bigintToHex,
+  ckbToShannons,
+  hexToBigint,
+  isHex32,
+  shannonsToCkb,
+} from "@/lib/fiber/hex";
+
+describe("Fiber CKB shannon BigInt and hex helpers", () => {
+  it("converts positive decimal CKB strings cleanly to shannons BigInt and 0x hex", () => {
+    expect(ckbToShannons("120")).toBe(12_000_000_000n);
+    expect(bigintToHex(12_000_000_000n)).toBe("0x2cb417800");
+    expect(ckbToShannons("0.25")).toBe(25_000_000n);
+    expect(ckbToShannons("1.00000001")).toBe(100_000_001n);
+    expect(shannonsToCkb(12_000_000_000n)).toBe("120");
+    expect(shannonsToCkb(25_000_000n)).toBe("0.25");
+    expect(shannonsToCkb(100_000_001n)).toBe("1.00000001");
+    expect(hexToBigint("0x2cb417800")).toBe(12_000_000_000n);
+  });
+
+  it("rejects zero, negative, non-numeric, or >8-decimal CKB strings", () => {
+    expect(() => ckbToShannons("0")).toThrow();
+    expect(() => ckbToShannons("-5")).toThrow();
+    expect(() => ckbToShannons("abc")).toThrow();
+    expect(() => ckbToShannons("0.000000001")).toThrow();
+    expect(() => ckbToShannons("")).toThrow();
+  });
+
+  it("validates 32-byte 0x-prefixed Hex32 strings", () => {
+    expect(isHex32(`0x${"ab".repeat(32)}`)).toBe(true);
+    expect(isHex32(`0x${"AB".repeat(32)}`)).toBe(true);
+    expect(isHex32(`${"ab".repeat(32)}`)).toBe(false);
+    expect(isHex32(`0x${"ab".repeat(31)}`)).toBe(false);
+    expect(isHex32(`0x${"zz".repeat(32)}`)).toBe(false);
+  });
+});
