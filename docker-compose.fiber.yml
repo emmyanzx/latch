@@ -1,0 +1,42 @@
+services:
+  fiber-creator:
+    image: nervos/fiber:v0.10.1
+    container_name: latch-fiber-creator
+    restart: unless-stopped
+    environment:
+      FIBER_SECRET_KEY_PASSWORD: ${FIBER_SECRET_KEY_PASSWORD:-latch-local-dev}
+      RUST_LOG: info
+    ports:
+      - "127.0.0.1:8227:8227"
+      - "8228:8228"
+    volumes:
+      - ./.fiber-local/creator:/var/lib/fiber
+      - ./fiber/creator.yml:/etc/fiber/config.yml:ro
+    command:
+      - "-c"
+      - "/etc/fiber/config.yml"
+      - "-d"
+      - "/var/lib/fiber"
+      - "--rpc-listening-addr"
+      - "0.0.0.0:8227"
+
+  fiber-client:
+    image: nervos/fiber:v0.10.1
+    container_name: latch-fiber-client
+    restart: unless-stopped
+    environment:
+      FIBER_SECRET_KEY_PASSWORD: ${FIBER_SECRET_KEY_PASSWORD:-latch-local-dev}
+      RUST_LOG: info
+    ports:
+      - "127.0.0.1:8229:8229"
+      - "8230:8230"
+    volumes:
+      - ./.fiber-local/client:/var/lib/fiber
+      - ./fiber/client.yml:/etc/fiber/config.yml:ro
+    command:
+      - "-c"
+      - "/etc/fiber/config.yml"
+      - "-d"
+      - "/var/lib/fiber"
+      - "--rpc-listening-addr"
+      - "0.0.0.0:8229"
