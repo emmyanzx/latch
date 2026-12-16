@@ -32,10 +32,12 @@ export default async function HomePage() {
         ]);
         const sum = (list: typeof creatorChannels, key: keyof (typeof creatorChannels)[number]) =>
           list.reduce((acc, ch) => acc + BigInt(String(ch[key] || "0")), 0n);
+        const clientLocalRaw = sum(payerChannels, "localBalanceShannons");
         const received = sum(creatorChannels, "receivedTlcBalanceShannons");
         const offered = sum(payerChannels, "offeredTlcBalanceShannons");
+        const clientSpendable = clientLocalRaw > offered ? clientLocalRaw - offered : 0n;
         return {
-          clientLocalShannons: sum(payerChannels, "localBalanceShannons").toString(),
+          clientLocalShannons: clientSpendable.toString(),
           heldTlcShannons: (received > 0n ? received : offered).toString(),
           creatorLocalShannons: sum(creatorChannels, "localBalanceShannons").toString(),
           isEstimated: !fiber.capabilities.hasPayerNode,

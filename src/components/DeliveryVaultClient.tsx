@@ -132,15 +132,31 @@ export function DeliveryVaultClient({ deliveryId }: { deliveryId: string }) {
     loadDelivery();
   }, [deliveryId, loadDelivery]);
 
-  // Poll every 2.5s while HTLC is Open or Received (waiting for lock or settlement)
+  // Poll while HTLC is Open, Received, or freshly Paid awaiting payer get_payment preimage propagation
   useEffect(() => {
     if (!data?.delivery) return;
-    if (data.invoiceStatus !== "Open" && data.invoiceStatus !== "Received") return;
+    const awaitingPayerPreimage =
+      data.invoiceStatus === "Paid" &&
+      data.capabilities.hasPayerNode &&
+      !data.paymentState?.paymentPreimage;
+    if (
+      data.invoiceStatus !== "Open" &&
+      data.invoiceStatus !== "Received" &&
+      !awaitingPayerPreimage
+    ) {
+      return;
+    }
     const timer = setInterval(() => {
       loadDelivery();
-    }, 2500);
+    }, awaitingPayerPreimage ? 1000 : 2500);
     return () => clearInterval(timer);
-  }, [data?.delivery, data?.invoiceStatus, loadDelivery]);
+  }, [
+    data?.delivery,
+    data?.invoiceStatus,
+    data?.capabilities.hasPayerNode,
+    data?.paymentState?.paymentPreimage,
+    loadDelivery,
+  ]);
 
   // Render crisp monochrome QR code for the Fiber Hold Invoice
   useEffect(() => {

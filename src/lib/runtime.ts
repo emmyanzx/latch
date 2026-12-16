@@ -168,13 +168,15 @@ export async function getDeliveryChannelSnapshot(
   const sumField = (list: ChannelSummary[], key: keyof ChannelSummary) =>
     list.reduce((acc, ch) => acc + BigInt(String(ch[key] || "0")), 0n);
 
-  const clientLocal = sumField(payerChannels, "localBalanceShannons");
+  const clientLocalRaw = sumField(payerChannels, "localBalanceShannons");
   const offeredTlc = sumField(payerChannels, "offeredTlcBalanceShannons");
   const receivedTlc = sumField(creatorChannels, "receivedTlcBalanceShannons");
   const creatorLocal = sumField(creatorChannels, "localBalanceShannons");
+  // In fnn v0.10.1, local_balance includes offered_tlc_balance while HTLC is committed/in-flight
+  const clientSpendable = clientLocalRaw > offeredTlc ? clientLocalRaw - offeredTlc : 0n;
 
   return {
-    clientLocalShannons: clientLocal.toString(),
+    clientLocalShannons: clientSpendable.toString(),
     heldTlcShannons: (receivedTlc > 0n ? receivedTlc : offeredTlc).toString(),
     creatorLocalShannons: creatorLocal.toString(),
     isEstimated: !fiber.capabilities.hasPayerNode,

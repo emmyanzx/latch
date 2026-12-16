@@ -11,6 +11,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+if ($FundingCkb -le 0) {
+  throw "FundingCkb must be a positive integer (e.g. 500)."
+}
+
 function Invoke-FiberRpc([string]$url, [string]$method, $params) {
   $body = @{ id = "1"; jsonrpc = "2.0"; method = $method; params = $params } | ConvertTo-Json -Depth 6
   $res = Invoke-RestMethod -Method Post -Uri $url -ContentType "application/json" -Body $body
@@ -23,14 +27,33 @@ function Invoke-FiberRpc([string]$url, [string]$method, $params) {
 $creatorInfo = Invoke-FiberRpc $CreatorRpc "node_info" @()
 $clientInfo = Invoke-FiberRpc $ClientRpc "node_info" @()
 
-$creatorAddr = $creatorInfo.addresses | Select-Object -First 1
-if (-not $creatorAddr) {
+$rawAddr = ($creatorInfo.addresses | Where-Object { $_ -notlike "*/127.0.0.1/*" -and $_ -notlike "*/0.0.0.0/*" } | Select-Object -First 1)
+if (-not $rawAddr) {
+  $rawAddr = ($creatorInfo.addresses | Select-Object -First 1)
+}
+if (-not $rawAddr) {
   throw "Creator node reported no multiaddr yet; wait 3 seconds and re-run."
 }
+$creatorAddr = $rawAddr -replace "/ip4/0\.0\.0\.0/", "/ip4/127.0.0.1/"
 
 Write-Host "Connecting client -> creator at $creatorAddr ..."
 Invoke-FiberRpc $ClientRpc "connect_peer" @(@{ address = $creatorAddr; save = $true }) | Out-Null
-Start-Sleep -Seconds 2
+
+Write-Host "Waiting for peer Init handshake..."
+$peerReady = $false
+for ($p = 0; $p -lt 15; $p++) {
+  Start-Sleep -Seconds 1
+  $peersRes = Invoke-FiberRpc $ClientRpc "list_peers" @()
+  $match = $peersRes.peers | Where-Object { $_.pubkey -eq $creatorInfo.pubkey } | Select-Object -First 1
+  if ($match) {
+    $peerReady = $true
+    Write-Host "Peer connected: $($match.pubkey)"
+    break
+  }
+}
+if (-not $peerReady) {
+  throw "Timed out waiting for peer Init handshake with $($creatorInfo.pubkey)"
+}
 
 $shannons = [bigint]$FundingCkb * [bigint]100000000
 $fundingHex = "0x" + $shannons.ToString("x").TrimStart("0")
