@@ -48,7 +48,8 @@ export class LiveFnnAdapter implements FiberAdapter {
     };
   }
 
-  async getNodeInfo(role: "creator" | "payer"): Promise<NodeInfoSummary | null> {
+  async getNodeInfo(role: "creator" | "payer", _sessionId?: string): Promise<NodeInfoSummary | null> {
+    void _sessionId;
     const client = role === "creator" ? this.creatorRpc : this.payerRpc;
     if (!client) return null;
     try {
@@ -74,7 +75,8 @@ export class LiveFnnAdapter implements FiberAdapter {
     }
   }
 
-  async listChannels(role: "creator" | "payer"): Promise<ChannelSummary[]> {
+  async listChannels(role: "creator" | "payer", _sessionId?: string): Promise<ChannelSummary[]> {
+    void _sessionId;
     const client = role === "creator" ? this.creatorRpc : this.payerRpc;
     if (!client) return [];
     try {
@@ -85,7 +87,13 @@ export class LiveFnnAdapter implements FiberAdapter {
     }
   }
 
-  async createHoldInvoice(input: CreateHoldInvoiceInput): Promise<HoldInvoiceResult> {
+  async createHoldInvoice(
+    input: CreateHoldInvoiceInput,
+    _sessionId?: string,
+    _scopeKey?: "session" | "global",
+  ): Promise<HoldInvoiceResult> {
+    void _sessionId;
+    void _scopeKey;
     const { invoiceAddress, finalExpiryDeltaMs, log } = await this.creatorRpc.newHoldInvoice(
       input,
       this.capabilities.currency,
@@ -100,7 +108,13 @@ export class LiveFnnAdapter implements FiberAdapter {
     };
   }
 
-  async getInvoice(paymentHash: Hex32): Promise<InvoiceStateResult> {
+  async getInvoice(
+    paymentHash: Hex32,
+    _sessionId?: string,
+    _scopeKey?: "session" | "global",
+  ): Promise<InvoiceStateResult> {
+    void _sessionId;
+    void _scopeKey;
     const { invoiceAddress, status, log } = await this.creatorRpc.getInvoice(paymentHash);
     return {
       invoiceAddress,
@@ -110,7 +124,17 @@ export class LiveFnnAdapter implements FiberAdapter {
     };
   }
 
-  async sendPayment(invoiceAddress: string): Promise<PaymentStateResult> {
+  async sendPayment(
+    invoiceAddress: string,
+    _paymentHash?: Hex32,
+    _amountShannons?: bigint,
+    _sessionId?: string,
+    _scopeKey?: "session" | "global",
+  ): Promise<PaymentStateResult> {
+    void _paymentHash;
+    void _amountShannons;
+    void _sessionId;
+    void _scopeKey;
     if (!this.payerRpc) {
       throw new PayerNodeUnavailableError();
     }
@@ -127,7 +151,13 @@ export class LiveFnnAdapter implements FiberAdapter {
     };
   }
 
-  async getPayment(paymentHash: Hex32): Promise<PaymentStateResult | null> {
+  async getPayment(
+    paymentHash: Hex32,
+    _sessionId?: string,
+    _scopeKey?: "session" | "global",
+  ): Promise<PaymentStateResult | null> {
+    void _sessionId;
+    void _scopeKey;
     if (!this.payerRpc) return null;
     const res = await this.payerRpc.getPayment(paymentHash);
     if (!res) return null;
@@ -146,12 +176,22 @@ export class LiveFnnAdapter implements FiberAdapter {
   async settleInvoice(
     paymentHash: Hex32,
     paymentPreimage: Hex32,
+    _sessionId?: string,
+    _scopeKey?: "session" | "global",
   ): Promise<{ rpcLog: RpcLogEntry[] }> {
+    void _sessionId;
+    void _scopeKey;
     const { log } = await this.creatorRpc.settleInvoice(paymentHash, paymentPreimage);
     return { rpcLog: [log] };
   }
 
-  async cancelInvoice(paymentHash: Hex32): Promise<InvoiceStateResult> {
+  async cancelInvoice(
+    paymentHash: Hex32,
+    _sessionId?: string,
+    _scopeKey?: "session" | "global",
+  ): Promise<InvoiceStateResult> {
+    void _sessionId;
+    void _scopeKey;
     const { invoiceAddress, status, log } = await this.creatorRpc.cancelInvoice(paymentHash);
     return {
       invoiceAddress,
