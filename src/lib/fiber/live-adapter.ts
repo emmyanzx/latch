@@ -68,7 +68,7 @@ export class LiveFnnAdapter implements FiberAdapter {
         peersCount: 0,
         features: [],
         udtConfigs: [],
-        rpcUrlLabel: client.rpcUrl,
+        rpcUrlLabel: client.rpcUrlLabel,
         reachable: false,
         error: error instanceof Error ? error.message : String(error),
       };

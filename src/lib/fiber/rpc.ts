@@ -39,16 +39,41 @@ function summarizePayload(payload: unknown): string {
   }
 }
 
+export const DEFAULT_FIBER_RPC_TIMEOUT_MS = 10_000;
+
+export function sanitizeRpcUrlForDisplay(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.username = "";
+    parsed.password = "";
+    parsed.search = "";
+    parsed.hash = "";
+    const normalizedPath = parsed.pathname === "/" ? "" : parsed.pathname.replace(/\/+$/, "");
+    return `${parsed.protocol}//${parsed.host}${normalizedPath}`;
+  } catch {
+    return "configured Fiber RPC";
+  }
+}
+
 export class FiberRpcClient {
   readonly rpcUrl: string;
+  readonly rpcUrlLabel: string;
   readonly role: "creator" | "payer";
   private readonly fetchImpl: typeof fetch;
+  private readonly timeoutMs: number;
   private reqCounter = 1;
 
-  constructor(rpcUrl: string, role: "creator" | "payer", fetchImpl: typeof fetch = fetch) {
+  constructor(
+    rpcUrl: string,
+    role: "creator" | "payer",
+    fetchImpl: typeof fetch = fetch,
+    timeoutMs: number = DEFAULT_FIBER_RPC_TIMEOUT_MS,
+  ) {
     this.rpcUrl = rpcUrl;
+    this.rpcUrlLabel = sanitizeRpcUrlForDisplay(rpcUrl);
     this.role = role;
     this.fetchImpl = fetchImpl;
+    this.timeoutMs = timeoutMs;
   }
 
   private async call<T>(
@@ -74,6 +99,7 @@ export class FiberRpcClient {
         },
         body: JSON.stringify(requestBody),
         cache: "no-store",
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
 
       const durationMs = Date.now() - started;
@@ -147,7 +173,7 @@ export class FiberRpcClient {
         features: result.features ?? [],
         fundingLockArgs: result.default_funding_lock_script?.args,
         udtConfigs,
-        rpcUrlLabel: this.rpcUrl,
+        rpcUrlLabel: this.rpcUrlLabel,
         reachable: true,
       },
       log,

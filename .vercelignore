@@ -1,0 +1,7 @@
+node_modules
+.next
+.fiber-local
+.latch-data
+.superpowers
+.git
+*.log

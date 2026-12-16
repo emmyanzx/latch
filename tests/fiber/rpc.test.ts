@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { LiveFnnAdapter, PayerNodeUnavailableError } from "@/lib/fiber/live-adapter";
-import { FiberRpcClient } from "@/lib/fiber/rpc";
+import { FiberRpcClient, FiberRpcError, sanitizeRpcUrlForDisplay } from "@/lib/fiber/rpc";
 
 describe("Fiber v0.10.1 JSON-RPC wire format and LiveFnnAdapter", () => {
   it("sends exact v0.10.1 Hold Invoice payload (omitting payment_preimage, setting hash_algorithm sha256)", async () => {
@@ -113,5 +113,54 @@ describe("Fiber v0.10.1 JSON-RPC wire format and LiveFnnAdapter", () => {
     await expect(
       adapter.sendPayment("fibt1test", `0x${"22".repeat(32)}`, 100_000_000n, "sid_test"),
     ).rejects.toBeInstanceOf(PayerNodeUnavailableError);
+  });
+
+  it("strips userinfo credentials from rpcUrlLabel and passes an abort timeout signal to fetch", async () => {
+    expect(sanitizeRpcUrlForDisplay("https://alice:supersecret@rpc.example.com:8227/path?token=1")).toBe(
+      "https://rpc.example.com:8227/path",
+    );
+    expect(sanitizeRpcUrlForDisplay("http://127.0.0.1:8227")).toBe("http://127.0.0.1:8227");
+
+    let capturedSignal: AbortSignal | undefined | null;
+    const hangingFetch = vi.fn(async (_url: string | URL, init?: RequestInit) => {
+      capturedSignal = init?.signal;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("The operation was aborted due to timeout", "TimeoutError"));
+        });
+      });
+    });
+
+    const rpc = new FiberRpcClient(
+      "https://user:pass@127.0.0.1:8227",
+      "creator",
+      hangingFetch as unknown as typeof fetch,
+      50,
+    );
+
+    await expect(rpc.nodeInfo()).rejects.toBeInstanceOf(FiberRpcError);
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal?.aborted).toBe(true);
+
+    // Also verify nodeInfo() strips credentials from returned rpcUrlLabel
+    const okFetch = vi.fn(async (_url: string | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { id: string };
+      return new Response(
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id: body.id,
+          result: { version: "0.10.1", pubkey: "03aa", node_name: "creator" },
+        }),
+        { status: 200 },
+      );
+    });
+    const okRpc = new FiberRpcClient(
+      "https://user:secretpass@127.0.0.1:8227",
+      "creator",
+      okFetch as unknown as typeof fetch,
+    );
+    const { summary } = await okRpc.nodeInfo();
+    expect(summary.rpcUrlLabel).toBe("https://127.0.0.1:8227");
+    expect(summary.rpcUrlLabel).not.toContain("secretpass");
   });
 });
