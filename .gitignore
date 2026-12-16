@@ -1,0 +1,19 @@
+# Dependencies & build
+node_modules/
+.next/
+out/
+coverage/
+
+# Local env & runtime data
+.env
+.env.local
+.env.*.local
+.latch-data/
+.fiber-local/
+.superpowers/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+*.tsbuildinfo
+next-env.d.ts
