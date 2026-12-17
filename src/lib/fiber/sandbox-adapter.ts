@@ -38,6 +38,7 @@ function makeSandboxInvoiceAddress(
 function createInitialSession(sessionId: string): SandboxSessionState {
   return {
     sessionId,
+    revision: 0,
     clientLocalShannons: SANDBOX_CLIENT_INITIAL_SHANNONS.toString(),
     clientOfferedTlcShannons: "0",
     creatorLocalShannons: SANDBOX_CREATOR_INITIAL_SHANNONS.toString(),
@@ -125,6 +126,7 @@ export class SandboxFiberAdapter implements FiberAdapter {
       updatedAtMs: now,
       rpcLog: [],
     };
+    session.revision = (session.revision ?? 0) + 1;
     await this.store.saveSandboxSession(sessionId, session);
   }
 
@@ -399,6 +401,7 @@ export class SandboxFiberAdapter implements FiberAdapter {
     entry.rpcLog = [...(entry.rpcLog ?? []), log].slice(-30);
 
     if (scopeKey === "session" && session) {
+      session.revision = (session.revision ?? 0) + 1;
       await this.store.saveSandboxSession(sessionId, session);
     } else {
       await this.store.saveGlobalSandboxInvoice(paymentHash, entry as GlobalSandboxInvoiceState);
@@ -497,6 +500,7 @@ export class SandboxFiberAdapter implements FiberAdapter {
     entry.rpcLog = [...(entry.rpcLog ?? []), log].slice(-30);
 
     if (scopeKey === "session" && session) {
+      session.revision = (session.revision ?? 0) + 1;
       await this.store.saveSandboxSession(sessionId, session);
     } else {
       await this.store.saveGlobalSandboxInvoice(paymentHash, entry as GlobalSandboxInvoiceState);
@@ -545,6 +549,7 @@ export class SandboxFiberAdapter implements FiberAdapter {
     entry.rpcLog = [...(entry.rpcLog ?? []), log].slice(-30);
 
     if (scopeKey === "session" && session) {
+      session.revision = (session.revision ?? 0) + 1;
       await this.store.saveSandboxSession(sessionId, session);
     } else {
       await this.store.saveGlobalSandboxInvoice(paymentHash, entry as GlobalSandboxInvoiceState);

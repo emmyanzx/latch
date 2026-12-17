@@ -356,9 +356,26 @@ export function DeliveryVaultClient({ deliveryId }: { deliveryId: string }) {
     setActionMessage(null);
     try {
       const res = await fetch(`/api/deliveries/${data.delivery.id}/pay`, { method: "POST" });
-      const json = (await res.json()) as { error?: string };
+      const json = (await res.json()) as {
+        error?: string;
+        invoiceStatus?: CkbInvoiceStatus;
+        paymentState?: PaymentStateResult | null;
+        channelSnapshot?: ChannelSnapshot;
+      };
       if (!res.ok) throw new Error(json.error || "Could not hold payment");
       setConfirmingPay(false);
+      if (json.invoiceStatus) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                invoiceStatus: json.invoiceStatus,
+                paymentState: json.paymentState ?? prev.paymentState,
+                channelSnapshot: json.channelSnapshot ?? prev.channelSnapshot,
+              }
+            : prev,
+        );
+      }
       if (data.demoRoleAvailable) {
         setActiveRole("creator");
       }
@@ -384,8 +401,25 @@ export function DeliveryVaultClient({ deliveryId }: { deliveryId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const json = (await res.json()) as { error?: string };
+      const json = (await res.json()) as {
+        error?: string;
+        invoiceStatus?: CkbInvoiceStatus;
+        paymentState?: PaymentStateResult | null;
+        channelSnapshot?: ChannelSnapshot;
+      };
       if (!res.ok) throw new Error(json.error || "Could not release file");
+      if (json.invoiceStatus) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                invoiceStatus: json.invoiceStatus,
+                paymentState: json.paymentState ?? prev.paymentState,
+                channelSnapshot: json.channelSnapshot ?? prev.channelSnapshot,
+              }
+            : prev,
+        );
+      }
       setActiveRole("client");
       await loadDelivery();
     } catch (err) {
@@ -408,8 +442,25 @@ export function DeliveryVaultClient({ deliveryId }: { deliveryId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const json = (await res.json()) as { error?: string };
+      const json = (await res.json()) as {
+        error?: string;
+        invoiceStatus?: CkbInvoiceStatus;
+        paymentState?: PaymentStateResult | null;
+        channelSnapshot?: ChannelSnapshot;
+      };
       if (!res.ok) throw new Error(json.error || "Could not cancel and refund");
+      if (json.invoiceStatus) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                invoiceStatus: json.invoiceStatus,
+                paymentState: json.paymentState ?? prev.paymentState,
+                channelSnapshot: json.channelSnapshot ?? prev.channelSnapshot,
+              }
+            : prev,
+        );
+      }
       await loadDelivery();
     } catch (err) {
       setActionMessage(err instanceof Error ? err.message : "Cancel failed");

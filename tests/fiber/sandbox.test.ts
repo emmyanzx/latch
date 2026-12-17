@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateDeliveryCredentials } from "@/lib/crypto/vault";
 import { SandboxFiberAdapter } from "@/lib/fiber/sandbox-adapter";
 import type { GlobalSandboxInvoiceState, SandboxSessionState, SandboxStateStore } from "@/lib/fiber/types";
+import { decodeSandboxStateCookie, encodeSandboxStateCookie } from "@/lib/session";
 
 function createMemorySandboxStore(): SandboxStateStore {
   const sessions = new Map<string, SandboxSessionState>();
@@ -144,5 +145,49 @@ describe("SandboxFiberAdapter Hold Invoice state machine and isolation", () => {
         "global",
       ),
     ).rejects.toThrow(/already exists/i);
+  });
+
+  it("round-trips signed SandboxSessionState across isolated serverless containers and rejects tampered or cross-session cookies", async () => {
+    const storeA = createMemorySandboxStore();
+    const storeB = createMemorySandboxStore();
+    const containerA = new SandboxFiberAdapter(storeA);
+    const containerB = new SandboxFiberAdapter(storeB);
+    const creds = await generateDeliveryCredentials();
+    const amount = 12_000_000_000n;
+    const sid = "lchs_0123456789abcdef";
+
+    // Container A seeds and holds payment
+    const inv = await containerA.createHoldInvoice(
+      { amountShannons: amount, description: "Kora Brand Sheet", paymentHash: creds.paymentHash, expirySeconds: 3600 },
+      sid,
+      "session",
+    );
+    await containerA.sendPayment(inv.invoiceAddress, creds.paymentHash, amount, sid, "session");
+
+    const stateA = await storeA.getSandboxSession(sid);
+    expect(stateA).not.toBeNull();
+    expect(stateA?.revision).toBeGreaterThanOrEqual(1);
+
+    const cookie = encodeSandboxStateCookie(stateA!);
+    expect(cookie).not.toBeNull();
+    expect(cookie!.length).toBeLessThan(3600);
+
+    // Rejects tampered signature or mismatched sessionId
+    const tampered = `${cookie!.slice(0, -4)}AAAA`;
+    expect(decodeSandboxStateCookie(tampered, sid)).toBeNull();
+    expect(decodeSandboxStateCookie(cookie!, "lchs_fedcba9876543210")).toBeNull();
+
+    // Container B starts completely empty (cold serverless instance), hydrates from cookie, and settles on first try
+    expect(await storeB.getSandboxSession(sid)).toBeNull();
+    const decoded = decodeSandboxStateCookie(cookie!, sid);
+    expect(decoded).not.toBeNull();
+    await storeB.saveSandboxSession(sid, decoded!);
+
+    expect((await containerB.getInvoice(creds.paymentHash, sid, "session")).status).toBe("Received");
+    await containerB.settleInvoice(creds.paymentHash, creds.preimage, sid, "session");
+    expect((await containerB.getInvoice(creds.paymentHash, sid, "session")).status).toBe("Paid");
+
+    const stateB = await storeB.getSandboxSession(sid);
+    expect((stateB?.revision ?? 0)).toBeGreaterThan(stateA?.revision ?? 0);
   });
 });

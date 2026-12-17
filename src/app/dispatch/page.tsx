@@ -1,4 +1,5 @@
 import { ArrowDownRight } from "lucide-react";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { ChannelMeter } from "@/components/ChannelMeter";
@@ -10,6 +11,11 @@ import {
   SANDBOX_CREATOR_INITIAL_SHANNONS,
 } from "@/lib/fiber/sandbox-adapter";
 import { getAllSeedDeliveries, getRuntime } from "@/lib/runtime";
+import {
+  decodeSandboxStateCookie,
+  SANDBOX_STATE_COOKIE_NAME,
+  SESSION_COOKIE_NAME,
+} from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -18,12 +24,27 @@ export default async function DispatchWorkspacePage() {
   const seeds = await getAllSeedDeliveries();
 
   const initialChannelSnapshot = sandbox
-    ? {
-        clientLocalShannons: SANDBOX_CLIENT_INITIAL_SHANNONS.toString(),
-        heldTlcShannons: "0",
-        creatorLocalShannons: SANDBOX_CREATOR_INITIAL_SHANNONS.toString(),
-        isEstimated: false,
-      }
+    ? await (async () => {
+        const cookieStore = await cookies();
+        const sid = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+        const fromCookie = sid
+          ? decodeSandboxStateCookie(cookieStore.get(SANDBOX_STATE_COOKIE_NAME)?.value, sid)
+          : null;
+        if (fromCookie) {
+          return {
+            clientLocalShannons: fromCookie.clientLocalShannons,
+            heldTlcShannons: fromCookie.clientOfferedTlcShannons,
+            creatorLocalShannons: fromCookie.creatorLocalShannons,
+            isEstimated: false,
+          };
+        }
+        return {
+          clientLocalShannons: SANDBOX_CLIENT_INITIAL_SHANNONS.toString(),
+          heldTlcShannons: "0",
+          creatorLocalShannons: SANDBOX_CREATOR_INITIAL_SHANNONS.toString(),
+          isEstimated: false,
+        };
+      })()
     : await (async () => {
         const [payerChannels, creatorChannels] = await Promise.all([
           fiber.capabilities.hasPayerNode

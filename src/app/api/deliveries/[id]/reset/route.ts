@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRuntime, isDemoSeedId, resolveDeliveryRecord } from "@/lib/runtime";
-import { attachSessionCookie, getOrCreateSessionId } from "@/lib/session";
+import {
+  attachSandboxStateCookie,
+  attachSessionCookie,
+  getOrCreateSessionId,
+  hydrateSandboxSessionFromRequest,
+} from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +15,7 @@ export async function POST(
 ) {
   const { id } = await context.params;
   const { sessionId, isNew } = getOrCreateSessionId(request);
+  await hydrateSandboxSessionFromRequest(request, sessionId);
   const { sandbox } = getRuntime();
 
   if (!sandbox || !isDemoSeedId(id)) {
@@ -32,5 +38,6 @@ export async function POST(
   );
 
   const response = NextResponse.json({ ok: true, status: "Open" });
-  return attachSessionCookie(response, sessionId, isNew);
+  attachSessionCookie(response, sessionId, isNew);
+  return attachSandboxStateCookie(response, sessionId);
 }

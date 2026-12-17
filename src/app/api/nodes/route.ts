@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getRuntime } from "@/lib/runtime";
-import { attachSessionCookie, getOrCreateSessionId } from "@/lib/session";
+import {
+  attachSessionCookie,
+  getOrCreateSessionId,
+  hydrateSandboxSessionFromRequest,
+} from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   const { sessionId, isNew } = getOrCreateSessionId(request);
+  await hydrateSandboxSessionFromRequest(request, sessionId);
   const { fiber, repo } = getRuntime();
 
   const [creatorNode, payerNode, creatorChannels, payerChannels] = await Promise.all([

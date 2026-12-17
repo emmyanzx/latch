@@ -6,7 +6,11 @@ import {
   isDemoSeedId,
   resolveDeliveryRecord,
 } from "@/lib/runtime";
-import { attachSessionCookie, getOrCreateSessionId } from "@/lib/session";
+import {
+  attachSessionCookie,
+  getOrCreateSessionId,
+  hydrateSandboxSessionFromRequest,
+} from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +20,7 @@ export async function GET(
 ) {
   const { id } = await context.params;
   const { sessionId, isNew } = getOrCreateSessionId(request);
+  await hydrateSandboxSessionFromRequest(request, sessionId);
   const { fiber, sandbox } = getRuntime();
 
   // In Live mode, static sandbox seeds are intentionally disabled (never reuse public preimages!)

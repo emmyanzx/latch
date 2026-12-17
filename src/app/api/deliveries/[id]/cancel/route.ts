@@ -7,7 +7,12 @@ import {
   isDemoSeedId,
   resolveDeliveryRecord,
 } from "@/lib/runtime";
-import { attachSessionCookie, getOrCreateSessionId } from "@/lib/session";
+import {
+  attachSandboxStateCookie,
+  attachSessionCookie,
+  getOrCreateSessionId,
+  hydrateSandboxSessionFromRequest,
+} from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +22,7 @@ export async function POST(
 ) {
   const { id } = await context.params;
   const { sessionId, isNew } = getOrCreateSessionId(request);
+  await hydrateSandboxSessionFromRequest(request, sessionId);
   const { fiber, repo, sandbox } = getRuntime();
 
   if (isDemoSeedId(id) && !sandbox) {
@@ -74,7 +80,8 @@ export async function POST(
       paymentState,
       channelSnapshot,
     });
-    return attachSessionCookie(response, sessionId, isNew);
+    attachSessionCookie(response, sessionId, isNew);
+    return attachSandboxStateCookie(response, sessionId);
   } catch (error) {
     const rawMsg = error instanceof Error ? error.message : "Failed to cancel Hold Invoice";
     return NextResponse.json(

@@ -3,7 +3,11 @@ import { base64ToBytes, type Hex32, normalizeHex32 } from "@/lib/crypto/vault";
 import { ckbToShannons, formatFiberErrorMessage, isHex32 } from "@/lib/fiber/hex";
 import type { CkbInvoiceStatus } from "@/lib/fiber/types";
 import { getAllSeedDeliveries, getRuntime, resolveDeliveryRecord } from "@/lib/runtime";
-import { attachSessionCookie, getOrCreateSessionId } from "@/lib/session";
+import {
+  attachSessionCookie,
+  getOrCreateSessionId,
+  hydrateSandboxSessionFromRequest,
+} from "@/lib/session";
 import type { DeliveryRecord } from "@/lib/store/types";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +22,7 @@ interface DeliveryListItem extends DeliveryRecord {
 
 export async function GET(request: NextRequest) {
   const { sessionId, isNew } = getOrCreateSessionId(request);
+  await hydrateSandboxSessionFromRequest(request, sessionId);
   const { fiber, sandbox } = getRuntime();
   const idsParam = request.nextUrl.searchParams.get("ids") ?? "";
 

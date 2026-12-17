@@ -113,6 +113,7 @@ export interface SandboxInvoiceEntry {
 
 export interface SandboxSessionState {
   sessionId: string;
+  revision?: number;
   clientLocalShannons: string;
   clientOfferedTlcShannons: string;
   creatorLocalShannons: string;
