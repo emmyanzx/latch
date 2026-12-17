@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { formatFiberErrorMessage } from "@/lib/fiber/hex";
 import { PayerNodeUnavailableError } from "@/lib/fiber/live-adapter";
 import {
   getDeliveryChannelSnapshot,
@@ -68,8 +69,10 @@ export async function POST(
     return attachSessionCookie(response, sessionId, isNew);
   } catch (error) {
     const status = error instanceof PayerNodeUnavailableError ? 400 : 409;
+    const rawMsg =
+      error instanceof Error ? error.message : "Failed to lock payment on Nervos Fiber";
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to lock HTLC payment on Fiber" },
+      { error: formatFiberErrorMessage(rawMsg) },
       { status },
     );
   }

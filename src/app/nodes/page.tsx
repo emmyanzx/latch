@@ -9,7 +9,7 @@ export default function NodesPage() {
   return (
     <div className="min-h-screen flex flex-col">
       <AppHeader initialMode={fiber.capabilities.mode} />
-      <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 sm:px-8 py-10">
+      <main className="flex-1">
         <NodesConsoleClient />
       </main>
     </div>

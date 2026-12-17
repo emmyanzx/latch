@@ -14,13 +14,15 @@ export default async function DeliveryVaultPage({
   const { fiber } = getRuntime();
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]">
       <AppHeader initialMode={fiber.capabilities.mode} />
-      <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 sm:px-8 py-8">
+      <main className="flex-1">
         <Suspense
           fallback={
-            <div className="rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] p-10 text-[var(--text-muted)]">
-              Loading delivery vault…
+            <div className="mx-auto max-w-[1220px] px-4 sm:px-8 py-12">
+              <div className="airy-card p-10 font-mono text-sm text-[var(--text-muted)]">
+                Loading delivery and payment status…
+              </div>
             </div>
           }
         >

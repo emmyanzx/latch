@@ -4,6 +4,7 @@ import "./globals.css";
 
 const newsreader = Newsreader({
   subsets: ["latin"],
+  style: ["normal", "italic"],
   display: "swap",
   variable: "--font-newsreader",
 });
@@ -22,16 +23,21 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Latch — Zero-Custody Atomic File Delivery on Nervos Fiber",
+  title: "Latch — Send Finished Files & Get Paid Instantly",
   description:
-    "Seal digital deliverables locally with AES-256-GCM and settle payment atomically through Nervos CKB Fiber Network Hold Invoices.",
+    "Seal finished client files on your device and share one private link. Your buyer previews the work, pays into a safe hold, and unlocks the clean original the second you release it.",
 };
 
 export const viewport: Viewport = {
-  themeColor: "#F4F6F9",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F8F9FB" },
+    { media: "(prefers-color-scheme: dark)", color: "#0C0E12" },
+  ],
   width: "device-width",
   initialScale: 1,
 };
+
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('latch-theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);document.documentElement.style.colorScheme=t;}}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -41,8 +47,12 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${newsreader.variable} ${sourceSans.variable} ${ibmPlexMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="bg-[var(--bg)] text-[var(--text)] font-sans antialiased">
         {children}
       </body>

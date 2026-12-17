@@ -71,3 +71,40 @@ export function formatCkbApproxUsd(amountCkb: string, usdPerCkb = 0.0045): strin
   if (usd < 0.01) return "<$0.01";
   return `$${usd.toFixed(2)}`;
 }
+
+/**
+ * Translates raw Nervos Fiber JSON-RPC errors (which report raw shannons) into
+ * clear plain-English CKB messages for buyers and creators.
+ */
+export function formatFiberErrorMessage(raw: string): string {
+  const liquidityMatch = raw.match(
+    /max outbound liquidity\s+(\d+)\s+is insufficient,\s*required amount:\s*(\d+)/i,
+  );
+  if (liquidityMatch) {
+    const availCkb = shannonsToCkb(liquidityMatch[1]);
+    const reqCkb = shannonsToCkb(liquidityMatch[2]);
+    return `Not enough balance in your connected Fiber wallet: ${availCkb} CKB available in this channel, but ${reqCkb} CKB is required. Use the External Wallet QR tab or add channel funds first.`;
+  }
+
+  if (/insufficient balance/i.test(raw)) {
+    return "Your connected Fiber wallet does not have enough available CKB in this channel to lock this payment. Try an external Fiber wallet or rebalance your channel.";
+  }
+
+  if (/failed to build route/i.test(raw)) {
+    return "Could not find a Fiber payment route with enough balance to reach the creator node. Check your open channel on the Network page or pay from an external Fiber wallet.";
+  }
+
+  if (/invoice.*expired/i.test(raw)) {
+    return "This payment link has expired. Ask the creator to create a fresh delivery link.";
+  }
+
+  if (/invoice\s+not\s+found/i.test(raw)) {
+    return "This payment link was not found on the active Fiber node. It may have been created in a different mode (Demo Sandbox vs. Live Fiber).";
+  }
+
+  if (/econnrefused|fetch failed|timed out|abort/i.test(raw)) {
+    return "Could not reach your Nervos Fiber node. Check that it is running on the Network page, or switch to Demo Sandbox.";
+  }
+
+  return raw;
+}

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { base64ToBytes, type Hex32, normalizeHex32 } from "@/lib/crypto/vault";
-import { ckbToShannons, isHex32 } from "@/lib/fiber/hex";
+import { ckbToShannons, formatFiberErrorMessage, isHex32 } from "@/lib/fiber/hex";
 import type { CkbInvoiceStatus } from "@/lib/fiber/types";
 import { getAllSeedDeliveries, getRuntime, resolveDeliveryRecord } from "@/lib/runtime";
 import { attachSessionCookie, getOrCreateSessionId } from "@/lib/session";
@@ -29,10 +29,11 @@ export async function GET(request: NextRequest) {
 
   const items: DeliveryListItem[] = [];
 
-  // Privacy-preserving: ONLY return explicitly requested local custom IDs
+  // Privacy-preserving: ONLY return explicitly requested local custom IDs matching the active mode
   for (const id of requestedIds) {
     const resolved = await resolveDeliveryRecord(id, sessionId);
     if (!resolved) continue;
+    if (resolved.record.fiberMode !== fiber.capabilities.mode) continue;
     let status: CkbInvoiceStatus = "Open";
     try {
       const inv = await fiber.getInvoice(resolved.record.paymentHash, sessionId, resolved.scope);
@@ -285,8 +286,9 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json({ delivery: record }, { status: 201 });
     return attachSessionCookie(response, sessionId, isNew);
   } catch (error) {
+    const rawMsg = error instanceof Error ? error.message : "Failed to issue Fiber Hold Invoice";
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to issue Fiber Hold Invoice" },
+      { error: formatFiberErrorMessage(rawMsg) },
       { status: 502 },
     );
   }

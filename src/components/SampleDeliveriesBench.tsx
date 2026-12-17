@@ -7,7 +7,8 @@ import { useState } from "react";
 import { saveCreatorKey } from "@/lib/crypto/browser-keys";
 import { bytesToBase64, generateDeliveryCredentials, sealFile } from "@/lib/crypto/vault";
 import { createWatermarkedPreview } from "@/lib/crypto/watermark";
-import { ProofStamp } from "./ProofStamp";
+import { IsoHandlingMarks } from "./IsoHandlingMarks";
+import { VoucherBarcode } from "./VoucherBarcode";
 
 export interface SampleBenchItem {
   id: string;
@@ -80,7 +81,7 @@ export function SampleDeliveriesBench({
       });
       const json = (await postRes.json()) as { delivery?: { id: string }; error?: string };
       if (!postRes.ok || !json.delivery) {
-        throw new Error(json.error || "Live Fiber node rejected new_invoice");
+        throw new Error(json.error || "Live Fiber node could not create the payment hold");
       }
 
       saveCreatorKey({
@@ -92,7 +93,7 @@ export function SampleDeliveriesBench({
       });
       router.push(`/d/${json.delivery.id}?created=1`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not launch live sample");
+      setError(err instanceof Error ? err.message : "Could not start live sample");
       setLaunchingSlug(null);
     }
   }
@@ -104,147 +105,194 @@ export function SampleDeliveriesBench({
     <section aria-labelledby="samples-heading" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 id="samples-heading" className="font-serif text-[28px] font-medium leading-[1.15]">
-            Ready-to-test sample deliveries
+          <h2
+            id="samples-heading"
+            className="font-serif text-[28px] sm:text-[32px] font-normal leading-[1.1] tracking-[-0.025em]"
+          >
+            Try a sample delivery <span className="italic">right now.</span>
           </h2>
-          <p className="mt-1 text-[16px] text-[var(--text-muted)] max-w-[62ch]">
+          <p className="mt-1 text-[15px] text-[var(--text-muted)] max-w-[62ch]">
             {mode === "sandbox"
-              ? "Each sample is encrypted with real AES-256-GCM and isolated to your browser session so you can test Hold Invoice locking, settlement decryption, and instant cancellation."
-              : "Connected to a live Fiber node. Pick any sample below to encrypt a fresh local copy with a brand-new preimage and issue a real Testnet Hold Invoice."}
+              ? "Pick any sample below to walk through the full flow—preview the sealed file, hold a test payment, and watch the clean original unlock in your browser."
+              : "Connected to live Nervos Fiber nodes. Pick any sample below to seal a fresh copy in your browser and run a real Testnet payment swap."}
           </p>
         </div>
+        <span className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1 font-mono text-[12px] text-[var(--text-muted)]">
+          {items.length} ready samples
+        </span>
       </div>
 
       {error && (
         <div
           role="alert"
-          className="rounded-[var(--radius-control)] border border-[var(--danger)] bg-[var(--surface)] px-4 py-3 text-[15px] text-[var(--danger)]"
+          className="rounded-[14px] border border-[var(--danger)]/40 bg-[var(--danger-surface)] px-4 py-3 text-[15px] text-[var(--danger)]"
         >
           {error}
         </div>
       )}
 
-      {/* Asymmetric 2+1 Editorial Grid (not 3 identical cards) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      {/* Asymmetric Gallery Sample Grid (7 + 5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         {featured && (
-          <article className="lg:col-span-7 flex flex-col justify-between rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] overflow-hidden">
+          <article className="lg:col-span-7 airy-card overflow-hidden flex flex-col justify-between">
             <div>
+              {/* Top Action Header — Primary CTA visible immediately without scrolling */}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-[var(--line)]">
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-[var(--chip-warm-bg)] px-2.5 py-0.5 font-mono text-[12px] font-medium text-[var(--chip-warm)]">
+                    Featured Sample
+                  </span>
+                  <span className="font-mono text-[12px] text-[var(--text-muted)]">#LCH-8014</span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="rounded-full bg-[var(--surface-subtle)] px-3 py-1 font-mono text-[13px] font-medium tabular-nums text-[var(--text)]">
+                    {featured.amountCkb} CKB
+                  </span>
+                  {mode === "sandbox" ? (
+                    <Link
+                      href={`/d/${featured.id}`}
+                      className="airy-pill-primary inline-flex min-h-[38px] items-center gap-1.5 px-4 py-1.5 text-[13px] font-medium no-underline"
+                    >
+                      <span>Try This Sample</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={launchingSlug !== null}
+                      onClick={() => launchFreshLiveCopy(featured)}
+                      className="airy-pill-primary inline-flex min-h-[38px] items-center gap-1.5 px-4 py-1.5 text-[13px] font-medium disabled:opacity-60"
+                    >
+                      <span>
+                        {launchingSlug === featured.slug
+                          ? "Sealing on Fiber…"
+                          : "Run Live Sample"}
+                      </span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Compact Framed Gallery Preview Stage */}
               {featured.hasPreviewImage && (
-                <div className="border-b border-[var(--line)] bg-[var(--surface-subtle)] aspect-[16/10] w-full overflow-hidden">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/api/deliveries/${featured.id}/preview`}
-                    alt={`Watermarked preview of ${featured.title}`}
-                    width={1200}
-                    height={825}
-                    className="h-full w-full object-cover"
-                  />
+                <div className="px-5 pt-4">
+                  <div className="overflow-hidden rounded-[14px] border border-[var(--line)] bg-[var(--obsidian)] p-2">
+                    <div className="h-[175px] sm:h-[200px] w-full overflow-hidden rounded-[10px]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/api/deliveries/${featured.id}/preview`}
+                        alt={`Watermarked preview of ${featured.title}`}
+                        width={1200}
+                        height={825}
+                        className="h-full w-full object-cover object-top"
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
-              <div className="p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <ProofStamp label={`${featured.amountCkb} CKB ESCROW`} tone="accent" />
-                  <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
-                    {featured.filename} ({formatBytes(featured.fileSizeBytes)})
-                  </span>
+
+              {/* Details */}
+              <div className="p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-serif text-[23px] font-normal leading-[1.15] tracking-[-0.02em]">
+                      {featured.title}
+                    </h3>
+                    <p className="mt-1 text-[14px] text-[var(--text-muted)] line-clamp-2">
+                      {featured.description}
+                    </p>
+                  </div>
+                  <div className="shrink-0">
+                    <IsoHandlingMarks compact />
+                  </div>
                 </div>
-                <h3 className="mt-3 font-serif text-[24px] font-medium leading-[1.2]">
-                  {featured.title}
-                </h3>
-                <p className="mt-2 text-[15px] text-[var(--text-muted)]">
-                  {featured.description}
-                </p>
-                <p className="mt-3 text-[14px] text-[var(--text-muted)]">
-                  Dispatched by <span className="text-[var(--text)]">{featured.creatorName}</span>
-                </p>
               </div>
             </div>
 
-            <div className="border-t border-[var(--line)] bg-[var(--bg)] px-6 py-4">
-              {mode === "sandbox" ? (
-                <Link
-                  href={`/d/${featured.id}`}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-control)] bg-[var(--accent)] px-5 py-2 text-[15px] font-medium text-[var(--surface)] no-underline hover:bg-[var(--accent-hover)]"
-                >
-                  <span>Open Escrow Vault</span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  disabled={launchingSlug !== null}
-                  onClick={() => launchFreshLiveCopy(featured)}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-control)] bg-[var(--accent)] px-5 py-2 text-[15px] font-medium text-[var(--surface)] hover:bg-[var(--accent-hover)] disabled:opacity-60"
-                >
-                  <span>
-                    {launchingSlug === featured.slug
-                      ? "Encrypting & issuing on live node…"
-                      : "Seal Sample on Live Fiber"}
-                  </span>
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-              )}
+            {/* Compact Ticket Footer */}
+            <div className="voucher-tear bg-[var(--bg)]/70 px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 font-mono text-[12px] text-[var(--text-muted)]">
+                <span className="text-[var(--text)]">{featured.creatorName}</span>
+                {" · "}
+                <span className="tabular-nums">
+                  {featured.filename} ({formatBytes(featured.fileSizeBytes)})
+                </span>
+              </div>
+
+              <div className="hidden sm:block text-[var(--text)] opacity-75">
+                <VoucherBarcode seed={featured.id} compact />
+              </div>
             </div>
           </article>
         )}
 
+        {/* Right 5 Cols: Secondary Samples */}
         <div className="lg:col-span-5 flex flex-col gap-5">
-          {secondary.map((item) => (
+          {secondary.map((item, idx) => (
             <article
               key={item.id}
-              className="flex flex-1 flex-col justify-between rounded-[var(--radius-panel)] border border-[var(--line)] bg-[var(--surface)] overflow-hidden"
+              className="airy-card overflow-hidden flex flex-1 flex-col justify-between"
             >
-              <div className="p-5">
-                <div className="flex items-start gap-4">
-                  {item.hasPreviewImage ? (
-                    <div className="h-20 w-24 shrink-0 overflow-hidden rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface-subtle)]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={`/api/deliveries/${item.id}/preview`}
-                        alt={`Watermarked preview of ${item.title}`}
-                        width={240}
-                        height={180}
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                  ) : (
-                    <div
-                      aria-hidden="true"
-                      className="flex h-20 w-24 shrink-0 items-center justify-center rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface-subtle)] text-[var(--text-muted)]"
-                    >
-                      <FileCode2 className="h-7 w-7" />
-                    </div>
-                  )}
+              <div>
+                <div className="flex items-center justify-between gap-2 border-b border-[var(--line)] px-5 py-2.5 font-mono text-[12px]">
+                  <span className="text-[var(--text-muted)]">Sample #LCH-80{15 + idx}</span>
+                  <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5 font-medium tabular-nums text-[var(--text)]">
+                    {item.amountCkb} CKB
+                  </span>
+                </div>
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-medium text-[var(--text)] tabular-nums">
-                        {item.amountCkb} CKB
-                      </span>
-                      <span className="font-mono text-xs text-[var(--text-muted)] tabular-nums">
-                        {formatBytes(item.fileSizeBytes)}
-                      </span>
+                <div className="p-4">
+                  <div className="flex items-start gap-3.5">
+                    {item.hasPreviewImage ? (
+                      <div className="h-20 w-24 shrink-0 overflow-hidden rounded-[12px] border border-[var(--line)] bg-[var(--obsidian)] p-1">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={`/api/deliveries/${item.id}/preview`}
+                          alt={`Watermarked preview of ${item.title}`}
+                          width={240}
+                          height={180}
+                          className="h-full w-full rounded-[8px] object-cover"
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        aria-hidden="true"
+                        className="flex h-20 w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-[12px] border border-[var(--line)] bg-[var(--obsidian)] text-[var(--obsidian-text)]"
+                      >
+                        <FileCode2 className="h-5 w-5 text-[var(--held-bright)]" />
+                        <span className="font-mono text-[10px] text-[var(--obsidian-muted)]">
+                          SEALED
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-serif text-[20px] font-normal leading-[1.15]">
+                        {item.title}
+                      </h3>
+                      <p className="mt-1 text-[13px] text-[var(--text-muted)] line-clamp-2">
+                        {item.description}
+                      </p>
+                      <p className="mt-1.5 font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
+                        {item.creatorName} — {formatBytes(item.fileSizeBytes)}
+                      </p>
                     </div>
-                    <h3 className="mt-1 font-serif text-[20px] font-medium leading-[1.2]">
-                      {item.title}
-                    </h3>
-                    <p className="mt-1 text-[14px] text-[var(--text-muted)] line-clamp-2">
-                      {item.description}
-                    </p>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 border-t border-[var(--line)] bg-[var(--bg)] px-5 py-3">
+              <div className="voucher-tear flex items-center justify-between gap-3 bg-[var(--bg)]/70 px-5 py-3">
                 <span className="truncate font-mono text-xs text-[var(--text-muted)]">
                   {item.filename}
                 </span>
                 {mode === "sandbox" ? (
                   <Link
                     href={`/d/${item.id}`}
-                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-[14px] font-medium text-[var(--text)] no-underline hover:bg-[var(--surface-subtle)]"
+                    className="airy-pill-secondary inline-flex min-h-[40px] shrink-0 items-center gap-1.5 px-4 py-1.5 text-[14px] font-medium no-underline"
                   >
-                    <span>Open vault</span>
+                    <span>Try sample</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                 ) : (
@@ -252,11 +300,9 @@ export function SampleDeliveriesBench({
                     type="button"
                     disabled={launchingSlug !== null}
                     onClick={() => launchFreshLiveCopy(item)}
-                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-[14px] font-medium text-[var(--text)] hover:bg-[var(--surface-subtle)] disabled:opacity-60"
+                    className="airy-pill-secondary inline-flex min-h-[40px] shrink-0 items-center gap-1.5 px-4 py-1.5 text-[14px] font-medium disabled:opacity-60"
                   >
-                    <span>
-                      {launchingSlug === item.slug ? "Sealing…" : "Seal on Live Fiber"}
-                    </span>
+                    <span>{launchingSlug === item.slug ? "Sealing…" : "Run live"}</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 )}
@@ -268,4 +314,3 @@ export function SampleDeliveriesBench({
     </section>
   );
 }
-

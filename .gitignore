@@ -11,6 +11,8 @@ coverage/
 .latch-data/
 .fiber-local/
 .superpowers/
+.worktrees/
+.vercel
 
 # OS & editor
 .DS_Store

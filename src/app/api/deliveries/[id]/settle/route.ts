@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { type Hex32, normalizeHex32, verifyPreimageMatchesHash } from "@/lib/crypto/vault";
+import { formatFiberErrorMessage } from "@/lib/fiber/hex";
 import {
   getDeliveryChannelSnapshot,
   getRuntime,
@@ -92,8 +93,9 @@ export async function POST(
     });
     return attachSessionCookie(response, sessionId, isNew);
   } catch (error) {
+    const rawMsg = error instanceof Error ? error.message : "Failed to settle Hold Invoice";
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to settle Hold Invoice" },
+      { error: formatFiberErrorMessage(rawMsg) },
       { status: 409 },
     );
   }

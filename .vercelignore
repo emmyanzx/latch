@@ -3,5 +3,6 @@ node_modules
 .fiber-local
 .latch-data
 .superpowers
+.worktrees
 .git
 *.log

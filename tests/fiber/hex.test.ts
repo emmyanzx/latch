@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   bigintToHex,
   ckbToShannons,
+  formatFiberErrorMessage,
   hexToBigint,
   isHex32,
   shannonsToCkb,
@@ -34,5 +35,18 @@ describe("Fiber CKB shannon BigInt and hex helpers", () => {
     expect(isHex32(`${"ab".repeat(32)}`)).toBe(false);
     expect(isHex32(`0x${"ab".repeat(31)}`)).toBe(false);
     expect(isHex32(`0x${"zz".repeat(32)}`)).toBe(false);
+  });
+
+  it("translates raw Fiber RPC insufficient-liquidity shannon errors into plain CKB copy", () => {
+    const raw =
+      "Fiber RPC send_payment failed (-32000): Send payment error: Failed to build route, Insufficient balance: max outbound liquidity 1000000000 is insufficient, required amount: 12000000000";
+    const friendly = formatFiberErrorMessage(raw);
+    expect(friendly).toContain("10 CKB available");
+    expect(friendly).toContain("120 CKB is required");
+    expect(friendly).not.toContain("12000000000");
+    expect(formatFiberErrorMessage("Fiber RPC get_invoice failed (-32000): invoice not found")).toContain(
+      "different mode",
+    );
+    expect(formatFiberErrorMessage("fetch failed (ECONNREFUSED)")).toContain("Network page");
   });
 });
